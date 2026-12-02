@@ -95,6 +95,19 @@
     inset 0 1px 1px rgba(255, 255, 255, 0.28);
 }
 
+/* Viewport-fit circular pit hole sizing across mobile landscape, tablet, and desktop */
+.omweso-pit {
+  width: 100%;
+  max-width: clamp(50px, 14.5dvh, 118px);
+  aspect-ratio: 1 / 1;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .omweso-pit {
+    max-width: clamp(46px, 15.6dvh, 72px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

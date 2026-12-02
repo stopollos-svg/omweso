@@ -20,10 +20,13 @@ import {
 } from './engine/omweso';
 import { OmwesoBoard } from './components/OmwesoBoard';
 import { RulesAndHeritage } from './components/RulesAndHeritage';
+import { LandscapeGuard } from './components/LandscapeGuard';
 import { omwesoAudio } from './utils/sound';
 import {
   Compass,
   Lightbulb,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Trophy,
   Undo2,
@@ -57,6 +60,7 @@ export default function App() {
   const [speed, setSpeed] = useState<SowingSpeed>('normal');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [showFlowGuides, setShowFlowGuides] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   const [board, setBoard] = useState<BoardState>(() => createInitialBoard('balanced'));
   const [currentTurn, setCurrentTurn] = useState<Player>('south');
@@ -99,6 +103,12 @@ export default function App() {
   useEffect(() => {
     omwesoAudio.enabled = soundEnabled;
   }, [soundEnabled]);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   useEffect(() => {
     if (!pendingReversePit) return;
@@ -362,11 +372,30 @@ export default function App() {
     return p === 'south' ? 'Player 1 (South)' : 'Player 2 (North)';
   };
 
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        const orientation = screen.orientation as ScreenOrientation & {
+          lock?: (orientation: string) => Promise<void>;
+        };
+        if (orientation && typeof orientation.lock === 'function') {
+          await orientation.lock('landscape').catch(() => {});
+        }
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen denial on unsupported platforms
+    }
+  };
+
   return (
-    <div className="min-h-screen flex flex-col text-[#F5EDE3]">
+    <LandscapeGuard>
+    <div className="min-h-dvh flex flex-col text-[#F5EDE3]">
       {/* Strict 3-Zone Single-Row Top Bar */}
       <header className="border-b border-amber-100/10 bg-[#16110E]/90 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-12 sm:h-14 flex items-center justify-between gap-4 sm:gap-8">
           <a
             href="#play-board"
             className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F5EDE3] whitespace-nowrap shrink-0"
@@ -416,14 +445,14 @@ export default function App() {
         </div>
       </header>
 
-      <main id="play-board" className="flex-1 max-w-6xl w-full mx-auto px-2.5 sm:px-6 py-4 sm:py-8">
+      <main id="play-board" className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-2.5 sm:py-5">
         {/* Match Title & Compact Mode / Setup Toolbar */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 mb-6">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F5EDE3] text-balance">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-4 mb-2.5 sm:mb-4">
+          <div className="hidden [@media(min-height:540px)]:block">
+            <h1 className="font-display text-xl sm:text-2xl lg:text-3xl font-semibold tracking-tight text-[#F5EDE3] text-balance">
               Traditional Four-Row Mancala
             </h1>
-            <p className="mt-1 text-sm text-[#C7B8A5]">
+            <p className="mt-0.5 text-xs sm:text-sm text-[#C7B8A5] hidden lg:block">
               64 empiki seeds · Counter-clockwise multi-lap sowing · Inner-row column capture
             </p>
           </div>
@@ -575,23 +604,23 @@ export default function App() {
         )}
 
         {/* Territory HUD & Live Tactical Status */}
-        <div className="mb-4 grid grid-cols-1 md:grid-cols-3 gap-3 items-center px-1">
+        <div className="mb-2 sm:mb-3 grid grid-cols-3 gap-2 sm:gap-3 items-center px-1">
           {/* North Summary */}
           <div
-            className={`flex items-center justify-between md:justify-start gap-4 text-sm ${
+            className={`flex flex-wrap items-center justify-start gap-x-3 gap-y-0.5 text-xs sm:text-sm ${
               currentTurn === 'north' && !gameOver ? 'text-[#F5EDE3]' : 'text-[#C7B8A5]'
             }`}
           >
-            <span className="font-semibold">
-              {gameMode === 'ai' ? 'North · AI' : 'North · Player 2'}
+            <span className="font-semibold whitespace-nowrap">
+              {gameMode === 'ai' ? 'North · AI' : 'North · P2'}
             </span>
-            <span className="font-mono text-xs tabular-nums text-amber-200/80">
-              {northTotal} seeds · {northPlayable} playable · {captures.north} cap
+            <span className="font-mono text-[11px] sm:text-xs tabular-nums text-amber-200/80 whitespace-nowrap">
+              {northTotal} seeds <span className="hidden lg:inline">· {northPlayable} playable</span> · {captures.north} cap
             </span>
           </div>
 
           {/* Center Turn / Hover / Step Readout */}
-          <div className="text-left md:text-center text-xs sm:text-sm font-medium text-amber-200 break-words md:truncate">
+          <div className="text-center text-[11px] sm:text-sm font-medium text-amber-200 truncate">
             {gameOver ? (
               <span className="text-emerald-300 font-semibold">
                 {gameOver.winner
@@ -622,25 +651,25 @@ export default function App() {
                   : ` — ${hintMove.preview.laps}-lap relay`}
               </span>
             ) : isAIThinking ? (
-              <span>North AI is evaluating responses…</span>
+              <span>North AI is thinking…</span>
             ) : (
               <span>
-                {playerLabel(currentTurn)} to move — select a pit with 2+ seeds
+                {playerLabel(currentTurn)} to move
               </span>
             )}
           </div>
 
           {/* South Summary */}
           <div
-            className={`flex items-center justify-between md:justify-end gap-4 text-sm ${
+            className={`flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-xs sm:text-sm ${
               currentTurn === 'south' && !gameOver ? 'text-[#F5EDE3]' : 'text-[#C7B8A5]'
             }`}
           >
-            <span className="font-mono text-xs tabular-nums text-amber-200/80">
-              {southTotal} seeds · {southPlayable} playable · {captures.south} cap
+            <span className="font-mono text-[11px] sm:text-xs tabular-nums text-amber-200/80 whitespace-nowrap">
+              {southTotal} seeds <span className="hidden lg:inline">· {southPlayable} playable</span> · {captures.south} cap
             </span>
-            <span className="font-semibold">
-              {gameMode === 'ai' ? 'South · You' : 'South · Player 1'}
+            <span className="font-semibold whitespace-nowrap">
+              {gameMode === 'ai' ? 'South · You' : 'South · P1'}
             </span>
           </div>
         </div>
@@ -715,6 +744,20 @@ export default function App() {
                 <VolumeX className="w-3.5 h-3.5" />
               )}
               {soundEnabled ? 'Sound On' : 'Muted'}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#231914] hover:bg-[#2F221B] border border-amber-100/10 text-xs font-medium text-[#C7B8A5] whitespace-nowrap transition-colors"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-3.5 h-3.5 text-amber-300" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
+              {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             </button>
           </div>
 
@@ -831,5 +874,6 @@ export default function App() {
         Omweso · Traditional Four-Row Mancala of Uganda
       </footer>
     </div>
+    </LandscapeGuard>
   );
 }

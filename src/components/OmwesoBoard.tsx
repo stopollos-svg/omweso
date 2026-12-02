@@ -61,7 +61,7 @@ function renderSeeds(count: number) {
     seeds.push(
       <span
         key={i}
-        className="empiki-seed absolute rounded-full w-2 h-2 sm:w-3 sm:h-3 md:w-3.5 md:h-3.5 transition-transform duration-150 pointer-events-none"
+        className="empiki-seed absolute rounded-full w-[18%] h-[18%] transition-transform duration-150 pointer-events-none"
         style={{
           left: `calc(50% + ${singleOffset[0]}%)`,
           top: `calc(50% + ${singleOffset[1]}%)`,
@@ -122,9 +122,9 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
   return (
     <div className="relative w-full select-none">
       {/* Board outer carved mahogany slab */}
-      <div className="wood-board rounded-2xl p-2 sm:p-5 md:p-6 border border-amber-200/15">
+      <div className="wood-board rounded-2xl p-2.5 sm:p-4 lg:p-5 border border-amber-200/15">
         {/* Column headers A - H etched along top wood rim */}
-        <div className="grid grid-cols-8 gap-1 sm:gap-2.5 md:gap-3 mb-1.5 sm:mb-2 px-0.5 sm:px-1">
+        <div className="grid grid-cols-8 gap-1.5 sm:gap-2.5 lg:gap-3.5 mb-1 sm:mb-1.5 px-0.5 sm:px-1">
           {COL_LETTERS.map((letter) => (
             <div
               key={letter}
@@ -136,9 +136,9 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
         </div>
 
         {/* North Territory (Rows 0 & 1) */}
-        <div className="space-y-2 sm:space-y-3">
+        <div className="space-y-1.5 sm:space-y-2.5">
           {rows.slice(0, 2).map((rowIdx) => (
-            <div key={rowIdx} className="grid grid-cols-8 gap-1 sm:gap-2.5 md:gap-3">
+            <div key={rowIdx} className="grid grid-cols-8 gap-1.5 sm:gap-2.5 lg:gap-3.5">
               {cols.map((colIdx) => {
                 const { owner, pitIndex } = gridToPit(rowIdx, colIdx);
                 const count = board[owner][pitIndex];
@@ -178,7 +178,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                       onMouseEnter={() => isTurnPlayable && onPitHover(owner, pitIndex)}
                       onMouseLeave={() => onPitHover(owner, null)}
                       aria-label={`Pit ${formatPitCoord(owner, pitIndex)}, ${count} seeds${isTurnPlayable ? ', playable' : ''}`}
-                      className={`group relative w-full h-11 sm:h-auto sm:aspect-square max-w-[82px] min-h-[44px] rounded-full wood-pit flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                      className={`group relative omweso-pit min-h-[44px] rounded-full wood-pit flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         isTurnPlayable
                           ? 'wood-pit-playable cursor-pointer hover:scale-[1.04] active:scale-[0.98]'
                           : 'cursor-default'
@@ -233,7 +233,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
 
                     {/* Numeric seed count etched cleanly below/above pit */}
                     <span
-                      className={`mt-1 text-[11px] sm:text-xs font-mono tabular-nums leading-none ${
+                      className={`mt-0.5 text-[10px] sm:text-xs font-mono tabular-nums leading-none ${
                         count === 0
                           ? 'text-amber-100/25'
                           : isTurnPlayable
@@ -307,17 +307,17 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
         </div>
 
         {/* Hinged Folding Center Seam (with brass hinge details matching the physical board photo) */}
-        <div className="relative my-3 sm:my-4 flex items-center justify-between px-2 sm:px-6">
+        <div className="relative my-2 sm:my-3 flex items-center justify-between px-2 sm:px-6">
           {/* Left brass hinge */}
           <div
             aria-hidden="true"
-            className="w-10 sm:w-14 h-2.5 rounded-sm bg-gradient-to-b from-amber-300/70 via-amber-500/60 to-amber-700/70 border border-amber-200/30 shadow-sm"
+            className="w-10 sm:w-14 h-2 sm:h-2.5 rounded-sm bg-gradient-to-b from-amber-300/70 via-amber-500/60 to-amber-700/70 border border-amber-200/30 shadow-sm"
           />
 
           {/* Center seam hairline & live sowing readout */}
           <div className="flex-1 mx-3 flex items-center gap-3">
             <div className="flex-1 h-px bg-black/50 shadow-[0_1px_0_rgba(255,215,175,0.12)]" />
-            <div className="text-[11px] sm:text-xs font-mono tabular-nums text-amber-100/80 whitespace-nowrap px-2">
+            <div className="text-[10px] sm:text-xs font-mono tabular-nums text-amber-100/80 whitespace-nowrap px-2">
               {isCustomSetup ? (
                 <span>Custom Setup · {customRemainingSeeds} seeds left to place</span>
               ) : activeStep ? (
@@ -338,14 +338,14 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
           {/* Right brass hinge */}
           <div
             aria-hidden="true"
-            className="w-10 sm:w-14 h-2.5 rounded-sm bg-gradient-to-b from-amber-300/70 via-amber-500/60 to-amber-700/70 border border-amber-200/30 shadow-sm"
+            className="w-10 sm:w-14 h-2 sm:h-2.5 rounded-sm bg-gradient-to-b from-amber-300/70 via-amber-500/60 to-amber-700/70 border border-amber-200/30 shadow-sm"
           />
         </div>
 
         {/* South Territory (Rows 2 & 3) */}
-        <div className="space-y-2 sm:space-y-3">
+        <div className="space-y-1.5 sm:space-y-2.5">
           {rows.slice(2, 4).map((rowIdx) => (
-            <div key={rowIdx} className="grid grid-cols-8 gap-1 sm:gap-2.5 md:gap-3">
+            <div key={rowIdx} className="grid grid-cols-8 gap-1.5 sm:gap-2.5 lg:gap-3.5">
               {cols.map((colIdx) => {
                 const { owner, pitIndex } = gridToPit(rowIdx, colIdx);
                 const count = board[owner][pitIndex];
@@ -453,7 +453,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                       onMouseEnter={() => isTurnPlayable && onPitHover(owner, pitIndex)}
                       onMouseLeave={() => onPitHover(owner, null)}
                       aria-label={`Pit ${formatPitCoord(owner, pitIndex)}, ${count} seeds${isTurnPlayable ? ', playable' : ''}`}
-                      className={`group relative w-full h-11 sm:h-auto sm:aspect-square max-w-[82px] min-h-[44px] rounded-full wood-pit flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                      className={`group relative omweso-pit min-h-[44px] rounded-full wood-pit flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         isCustomSetup
                           ? 'wood-pit-playable cursor-pointer hover:scale-[1.04]'
                           : isTurnPlayable
@@ -507,9 +507,9 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                       )}
                     </button>
 
-                    <div className="mt-1 flex items-center gap-1">
+                    <div className="mt-0.5 flex items-center gap-1">
                       <span
-                        className={`text-[11px] sm:text-xs font-mono tabular-nums leading-none ${
+                        className={`text-[10px] sm:text-xs font-mono tabular-nums leading-none ${
                           count === 0
                             ? 'text-amber-100/25'
                             : isTurnPlayable
