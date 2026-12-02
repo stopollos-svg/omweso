@@ -1,0 +1,6 @@
+{
+  "name": "Omweso",
+  "description": "Traditional Ugandan four-row mancala board game with multi-lap relay sowing, reverse capture tactics, and tactical AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
