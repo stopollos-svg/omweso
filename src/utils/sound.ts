@@ -17,6 +17,10 @@ class OmwesoAudio {
     return this.ctx;
   }
 
+  public unlock(): void {
+    this.ensureContext();
+  }
+
   /** Soft wooden seed drop click */
   playSeedDrop(pitchOffset = 0): void {
     const ctx = this.ensureContext();

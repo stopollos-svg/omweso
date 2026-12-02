@@ -67,6 +67,7 @@ export default function App() {
   const [moveLog, setMoveLog] = useState<HistoryEntry[]>([]);
 
   const [isCustomSetup, setIsCustomSetup] = useState<boolean>(false);
+  const [customTapDelta, setCustomTapDelta] = useState<1 | -1>(1);
   const [isAnimating, setIsAnimating] = useState<boolean>(false);
   const [isAIThinking, setIsAIThinking] = useState<boolean>(false);
   const [activeStep, setActiveStep] = useState<MoveStep | null>(null);
@@ -98,6 +99,15 @@ export default function App() {
   useEffect(() => {
     omwesoAudio.enabled = soundEnabled;
   }, [soundEnabled]);
+
+  useEffect(() => {
+    if (!pendingReversePit) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingReversePit(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingReversePit]);
 
   const legalMoves = useMemo(() => {
     if (gameOver || isCustomSetup) return [];
@@ -256,6 +266,7 @@ export default function App() {
   }, [aiDifficulty, board, currentTurn, executeMove, gameMode, gameOver, isAnimating, isCustomSetup]);
 
   const handlePitClick = (owner: Player, pitIndex: number) => {
+    omwesoAudio.unlock();
     if (isAnimating || isAIThinking || gameOver || isCustomSetup) return;
     if (owner !== currentTurn) return;
     if (gameMode === 'ai' && currentTurn === 'north') return;
@@ -355,7 +366,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col text-[#F5EDE3]">
       {/* Strict 3-Zone Single-Row Top Bar */}
       <header className="border-b border-amber-100/10 bg-[#16110E]/90 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
           <a
             href="#play-board"
             className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#F5EDE3] whitespace-nowrap shrink-0"
@@ -393,7 +404,10 @@ export default function App() {
           <div className="flex items-center shrink-0">
             <button
               type="button"
-              onClick={() => startNewMatch()}
+              onClick={() => {
+                omwesoAudio.unlock();
+                startNewMatch();
+              }}
               className="px-4 py-2 rounded-lg bg-[#D98A2B] hover:bg-[#E59A3D] text-[#16110E] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
             >
               New Match
@@ -402,7 +416,7 @@ export default function App() {
         </div>
       </header>
 
-      <main id="play-board" className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main id="play-board" className="flex-1 max-w-6xl w-full mx-auto px-2.5 sm:px-6 py-4 sm:py-8">
         {/* Match Title & Compact Mode / Setup Toolbar */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 mb-6">
           <div>
@@ -501,34 +515,58 @@ export default function App() {
 
         {/* Custom Opening Setup Action Strip */}
         {isCustomSetup && (
-          <div className="mb-5 p-4 rounded-xl bg-[#241A14] border border-amber-400/25 flex flex-wrap items-center justify-between gap-4">
+          <div className="mb-5 p-4 rounded-xl bg-[#241A14] border border-amber-400/25 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="text-sm text-[#F5EDE3]">
               <span className="font-semibold text-amber-300">Custom Opening Setup:</span>{' '}
-              Click any pit in your two South rows to add a seed (or right-click / press − to remove).{' '}
+              Tap any South pit to {customTapDelta === 1 ? 'add' : 'remove'} a seed.{' '}
               <span className="font-mono tabular-nums text-amber-200">
                 {customRemainingSeeds} remaining
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center p-0.5 rounded-lg bg-[#19120D] border border-amber-100/10">
+                <button
+                  type="button"
+                  onClick={() => setCustomTapDelta(1)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+                    customTapDelta === 1
+                      ? 'bg-[#6E3E1E] text-[#F5EDE3]'
+                      : 'text-[#C7B8A5] hover:text-[#F5EDE3]'
+                  }`}
+                >
+                  + Add
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomTapDelta(-1)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+                    customTapDelta === -1
+                      ? 'bg-[#6E3E1E] text-[#F5EDE3]'
+                      : 'text-[#C7B8A5] hover:text-[#F5EDE3]'
+                  }`}
+                >
+                  − Remove
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={handleAutoFillCustom}
-                className="px-3 py-1.5 rounded-lg bg-[#36271E] hover:bg-[#463327] text-xs font-medium text-[#F5EDE3] whitespace-nowrap transition-colors"
+                className="px-3 py-2 rounded-lg bg-[#36271E] hover:bg-[#463327] text-xs font-medium text-[#F5EDE3] whitespace-nowrap transition-colors"
               >
-                Auto-Fill Remaining
+                Auto-Fill
               </button>
               <button
                 type="button"
                 onClick={handleClearCustom}
-                className="px-3 py-1.5 rounded-lg bg-[#36271E] hover:bg-[#463327] text-xs font-medium text-[#C7B8A5] whitespace-nowrap transition-colors"
+                className="px-3 py-2 rounded-lg bg-[#36271E] hover:bg-[#463327] text-xs font-medium text-[#C7B8A5] whitespace-nowrap transition-colors"
               >
-                Clear Side
+                Clear
               </button>
               <button
                 type="button"
                 disabled={customRemainingSeeds > 0 || southPlayable === 0}
                 onClick={() => setIsCustomSetup(false)}
-                className="px-4 py-1.5 rounded-lg bg-[#D98A2B] hover:bg-[#E59A3D] disabled:opacity-40 disabled:cursor-not-allowed text-[#16110E] text-xs font-semibold whitespace-nowrap transition-colors"
+                className="px-4 py-2 rounded-lg bg-[#D98A2B] hover:bg-[#E59A3D] disabled:opacity-40 disabled:cursor-not-allowed text-[#16110E] text-xs font-semibold whitespace-nowrap transition-colors"
               >
                 Begin Match
               </button>
@@ -553,7 +591,7 @@ export default function App() {
           </div>
 
           {/* Center Turn / Hover / Step Readout */}
-          <div className="text-left md:text-center text-xs sm:text-sm font-medium text-amber-200 truncate">
+          <div className="text-left md:text-center text-xs sm:text-sm font-medium text-amber-200 break-words md:truncate">
             {gameOver ? (
               <span className="text-emerald-300 font-semibold">
                 {gameOver.winner
@@ -620,6 +658,7 @@ export default function App() {
           pendingReversePit={pendingReversePit}
           isCustomSetup={isCustomSetup}
           customRemainingSeeds={customRemainingSeeds}
+          customTapDelta={customTapDelta}
           showFlowGuides={showFlowGuides}
           onPitClick={handlePitClick}
           onPitHover={handlePitHover}

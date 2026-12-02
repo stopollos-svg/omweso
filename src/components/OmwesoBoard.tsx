@@ -25,6 +25,7 @@ interface OmwesoBoardProps {
   pendingReversePit: { player: Player; pitIndex: number; forward: MoveOption; reverse: MoveOption } | null;
   isCustomSetup: boolean;
   customRemainingSeeds: number;
+  customTapDelta?: 1 | -1;
   showFlowGuides: boolean;
   onPitClick: (owner: Player, pitIndex: number) => void;
   onPitHover: (owner: Player, pitIndex: number | null) => void;
@@ -60,7 +61,7 @@ function renderSeeds(count: number) {
     seeds.push(
       <span
         key={i}
-        className="empiki-seed absolute rounded-full w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform duration-150 pointer-events-none"
+        className="empiki-seed absolute rounded-full w-2 h-2 sm:w-3 sm:h-3 md:w-3.5 md:h-3.5 transition-transform duration-150 pointer-events-none"
         style={{
           left: `calc(50% + ${singleOffset[0]}%)`,
           top: `calc(50% + ${singleOffset[1]}%)`,
@@ -84,6 +85,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
   pendingReversePit,
   isCustomSetup,
   customRemainingSeeds,
+  customTapDelta = 1,
   showFlowGuides,
   onPitClick,
   onPitHover,
@@ -91,6 +93,11 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
   onCancelDirection,
   onCustomAdjust,
 }) => {
+  const popoverAlignClass = (colIdx: number) => {
+    if (colIdx <= 1) return 'left-0';
+    if (colIdx >= 6) return 'right-0';
+    return 'left-1/2 -translate-x-1/2';
+  };
   const rows = [0, 1, 2, 3];
   const cols = [0, 1, 2, 3, 4, 5, 6, 7];
 
@@ -115,13 +122,13 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
   return (
     <div className="relative w-full select-none">
       {/* Board outer carved mahogany slab */}
-      <div className="wood-board rounded-2xl p-3 sm:p-5 md:p-6 border border-amber-200/15">
+      <div className="wood-board rounded-2xl p-2 sm:p-5 md:p-6 border border-amber-200/15">
         {/* Column headers A - H etched along top wood rim */}
-        <div className="grid grid-cols-8 gap-1.5 sm:gap-3 mb-2 px-1">
+        <div className="grid grid-cols-8 gap-1 sm:gap-2.5 md:gap-3 mb-1.5 sm:mb-2 px-0.5 sm:px-1">
           {COL_LETTERS.map((letter) => (
             <div
               key={letter}
-              className="text-center text-[11px] font-mono font-medium tracking-wider text-amber-100/50"
+              className="text-center text-[10px] sm:text-[11px] font-mono font-medium tracking-wider text-amber-100/50"
             >
               {letter}
             </div>
@@ -131,7 +138,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
         {/* North Territory (Rows 0 & 1) */}
         <div className="space-y-2 sm:space-y-3">
           {rows.slice(0, 2).map((rowIdx) => (
-            <div key={rowIdx} className="grid grid-cols-8 gap-1.5 sm:gap-3">
+            <div key={rowIdx} className="grid grid-cols-8 gap-1 sm:gap-2.5 md:gap-3">
               {cols.map((colIdx) => {
                 const { owner, pitIndex } = gridToPit(rowIdx, colIdx);
                 const count = board[owner][pitIndex];
@@ -171,7 +178,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                       onMouseEnter={() => isTurnPlayable && onPitHover(owner, pitIndex)}
                       onMouseLeave={() => onPitHover(owner, null)}
                       aria-label={`Pit ${formatPitCoord(owner, pitIndex)}, ${count} seeds${isTurnPlayable ? ', playable' : ''}`}
-                      className={`group relative w-full aspect-square max-w-[82px] min-h-[42px] rounded-full wood-pit flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                      className={`group relative w-full h-11 sm:h-auto sm:aspect-square max-w-[82px] min-h-[44px] rounded-full wood-pit flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         isTurnPlayable
                           ? 'wood-pit-playable cursor-pointer hover:scale-[1.04] active:scale-[0.98]'
                           : 'cursor-default'
@@ -242,7 +249,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                       pendingReversePit.player === owner &&
                       pendingReversePit.pitIndex === pitIndex && (
                         <div
-                          className="absolute z-30 top-full mt-2 left-1/2 -translate-x-1/2 bg-[#231914] border border-amber-300/30 rounded-xl p-2 shadow-2xl flex flex-col gap-1.5 min-w-[168px]"
+                          className={`absolute z-30 top-full mt-2 ${popoverAlignClass(colIdx)} bg-[#231914] border border-amber-300/30 rounded-xl p-2 shadow-2xl flex flex-col gap-1.5 min-w-[168px]`}
                           role="dialog"
                           aria-label="Choose sowing direction"
                         >
@@ -338,7 +345,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
         {/* South Territory (Rows 2 & 3) */}
         <div className="space-y-2 sm:space-y-3">
           {rows.slice(2, 4).map((rowIdx) => (
-            <div key={rowIdx} className="grid grid-cols-8 gap-1.5 sm:gap-3">
+            <div key={rowIdx} className="grid grid-cols-8 gap-1 sm:gap-2.5 md:gap-3">
               {cols.map((colIdx) => {
                 const { owner, pitIndex } = gridToPit(rowIdx, colIdx);
                 const count = board[owner][pitIndex];
@@ -376,7 +383,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                       pendingReversePit.player === owner &&
                       pendingReversePit.pitIndex === pitIndex && (
                         <div
-                          className="absolute z-30 bottom-full mb-2 left-1/2 -translate-x-1/2 bg-[#231914] border border-amber-300/30 rounded-xl p-2 shadow-2xl flex flex-col gap-1.5 min-w-[168px]"
+                          className={`absolute z-30 bottom-full mb-2 ${popoverAlignClass(colIdx)} bg-[#231914] border border-amber-300/30 rounded-xl p-2 shadow-2xl flex flex-col gap-1.5 min-w-[168px]`}
                           role="dialog"
                           aria-label="Choose sowing direction"
                         >
@@ -432,7 +439,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                       disabled={!isTurnPlayable && !isCustomSetup}
                       onClick={() => {
                         if (isCustomSetup) {
-                          onCustomAdjust(pitIndex, 1);
+                          onCustomAdjust(pitIndex, customTapDelta);
                         } else {
                           onPitClick(owner, pitIndex);
                         }
@@ -446,7 +453,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                       onMouseEnter={() => isTurnPlayable && onPitHover(owner, pitIndex)}
                       onMouseLeave={() => onPitHover(owner, null)}
                       aria-label={`Pit ${formatPitCoord(owner, pitIndex)}, ${count} seeds${isTurnPlayable ? ', playable' : ''}`}
-                      className={`group relative w-full aspect-square max-w-[82px] min-h-[42px] rounded-full wood-pit flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                      className={`group relative w-full h-11 sm:h-auto sm:aspect-square max-w-[82px] min-h-[44px] rounded-full wood-pit flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         isCustomSetup
                           ? 'wood-pit-playable cursor-pointer hover:scale-[1.04]'
                           : isTurnPlayable
@@ -519,7 +526,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                             e.stopPropagation();
                             onCustomAdjust(pitIndex, -1);
                           }}
-                          className="text-[10px] font-mono text-amber-200/70 hover:text-amber-100 px-1 rounded bg-black/30"
+                          className="text-xs font-mono text-amber-200/80 hover:text-amber-100 min-w-[24px] min-h-[24px] flex items-center justify-center rounded bg-black/35"
                           title="Remove 1 seed"
                         >
                           −
