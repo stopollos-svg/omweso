@@ -2,7 +2,6 @@ import React from 'react';
 import {
   BoardState,
   COL_LETTERS,
-  END_PITS,
   MoveOption,
   MoveStep,
   Player,
@@ -24,6 +23,7 @@ interface OmwesoBoardProps {
   hintMove: MoveOption | null;
   pendingReversePit: { player: Player; pitIndex: number; forward: MoveOption; reverse: MoveOption } | null;
   isCustomSetup: boolean;
+  customSetupOwner?: Player;
   customRemainingSeeds: number;
   customTapDelta?: 1 | -1;
   showFlowGuides: boolean;
@@ -31,7 +31,7 @@ interface OmwesoBoardProps {
   onPitHover: (owner: Player, pitIndex: number | null) => void;
   onChooseDirection: (move: MoveOption) => void;
   onCancelDirection: () => void;
-  onCustomAdjust: (pitIndex: number, delta: number) => void;
+  onCustomAdjust: (owner: Player, pitIndex: number, delta: number) => void;
 }
 
 // Deterministic organic seed offsets inside a spherical pit (percentage from center)
@@ -84,6 +84,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
   hintMove,
   pendingReversePit,
   isCustomSetup,
+  customSetupOwner = 'south',
   customRemainingSeeds,
   customTapDelta = 1,
   showFlowGuides,
@@ -173,13 +174,27 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                   <div key={`${rowIdx}-${colIdx}`} className="relative flex flex-col items-center">
                     <button
                       type="button"
-                      disabled={!isTurnPlayable}
-                      onClick={() => onPitClick(owner, pitIndex)}
+                      disabled={!isTurnPlayable && !(isCustomSetup && owner === customSetupOwner)}
+                      onClick={() => {
+                        if (isCustomSetup && owner === customSetupOwner) {
+                          onCustomAdjust(owner, pitIndex, customTapDelta);
+                        } else {
+                          onPitClick(owner, pitIndex);
+                        }
+                      }}
+                      onContextMenu={(e) => {
+                        if (isCustomSetup && owner === customSetupOwner) {
+                          e.preventDefault();
+                          onCustomAdjust(owner, pitIndex, -1);
+                        }
+                      }}
                       onMouseEnter={() => isTurnPlayable && onPitHover(owner, pitIndex)}
                       onMouseLeave={() => onPitHover(owner, null)}
                       aria-label={`Pit ${formatPitCoord(owner, pitIndex)}, ${count} seeds${isTurnPlayable ? ', playable' : ''}`}
                       className={`group relative omweso-pit min-h-[44px] rounded-full wood-pit flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                        isTurnPlayable
+                        isCustomSetup && owner === customSetupOwner
+                          ? 'wood-pit-playable cursor-pointer hover:scale-[1.04]'
+                          : isTurnPlayable
                           ? 'wood-pit-playable cursor-pointer hover:scale-[1.04] active:scale-[0.98]'
                           : 'cursor-default'
                       } ${
@@ -232,17 +247,32 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                     </button>
 
                     {/* Numeric seed count etched cleanly below/above pit */}
-                    <span
-                      className={`mt-0.5 text-[10px] sm:text-xs font-mono tabular-nums leading-none ${
-                        count === 0
-                          ? 'text-amber-100/25'
-                          : isTurnPlayable
-                          ? 'text-amber-200 font-semibold'
-                          : 'text-amber-100/75'
-                      }`}
-                    >
-                      {count}
-                    </span>
+                    <div className="mt-0.5 flex items-center gap-1">
+                      <span
+                        className={`text-[10px] sm:text-xs font-mono tabular-nums leading-none ${
+                          count === 0
+                            ? 'text-amber-100/25'
+                            : isTurnPlayable
+                            ? 'text-amber-200 font-semibold'
+                            : 'text-amber-100/75'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                      {isCustomSetup && owner === customSetupOwner && count > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onCustomAdjust(owner, pitIndex, -1);
+                          }}
+                          className="text-xs font-mono text-amber-200/80 hover:text-amber-100 min-w-[24px] min-h-[24px] flex items-center justify-center rounded bg-black/35"
+                          title="Remove 1 seed"
+                        >
+                          −
+                        </button>
+                      )}
+                    </div>
 
                     {/* Reverse vs Forward choice popover */}
                     {pendingReversePit &&
@@ -436,25 +466,25 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
 
                     <button
                       type="button"
-                      disabled={!isTurnPlayable && !isCustomSetup}
+                      disabled={!isTurnPlayable && !(isCustomSetup && owner === customSetupOwner)}
                       onClick={() => {
-                        if (isCustomSetup) {
-                          onCustomAdjust(pitIndex, customTapDelta);
+                        if (isCustomSetup && owner === customSetupOwner) {
+                          onCustomAdjust(owner, pitIndex, customTapDelta);
                         } else {
                           onPitClick(owner, pitIndex);
                         }
                       }}
                       onContextMenu={(e) => {
-                        if (isCustomSetup) {
+                        if (isCustomSetup && owner === customSetupOwner) {
                           e.preventDefault();
-                          onCustomAdjust(pitIndex, -1);
+                          onCustomAdjust(owner, pitIndex, -1);
                         }
                       }}
                       onMouseEnter={() => isTurnPlayable && onPitHover(owner, pitIndex)}
                       onMouseLeave={() => onPitHover(owner, null)}
                       aria-label={`Pit ${formatPitCoord(owner, pitIndex)}, ${count} seeds${isTurnPlayable ? ', playable' : ''}`}
                       className={`group relative omweso-pit min-h-[44px] rounded-full wood-pit flex items-center justify-center transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                        isCustomSetup
+                        isCustomSetup && owner === customSetupOwner
                           ? 'wood-pit-playable cursor-pointer hover:scale-[1.04]'
                           : isTurnPlayable
                           ? 'wood-pit-playable cursor-pointer hover:scale-[1.04] active:scale-[0.98]'
@@ -519,12 +549,12 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
                       >
                         {count}
                       </span>
-                      {isCustomSetup && count > 0 && (
+                      {isCustomSetup && owner === customSetupOwner && count > 0 && (
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onCustomAdjust(pitIndex, -1);
+                            onCustomAdjust(owner, pitIndex, -1);
                           }}
                           className="text-xs font-mono text-amber-200/80 hover:text-amber-100 min-w-[24px] min-h-[24px] flex items-center justify-center rounded bg-black/35"
                           title="Remove 1 seed"
@@ -543,7 +573,7 @@ export const OmwesoBoard: React.FC<OmwesoBoardProps> = ({
         {/* Bottom column coordinates + inner/outer legend */}
         <div className="mt-2.5 pt-2 border-t border-amber-200/10 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-amber-100/55">
           <span>
-            {END_PITS.size > 0 && 'End-pits (A & H): eligible for reverse capture'}
+            Four leftmost pits (A–B South · G–H North): eligible for reverse direct capture
           </span>
           <span className="font-mono tabular-nums">
             × Forward capture · ↺ Reverse capture

@@ -3,7 +3,7 @@ export type Direction = 1 | -1; // 1 = Counter-Clockwise (Forward), -1 = Clockwi
 export type OpeningPreset = 'balanced' | 'outer_fours' | 'ntale' | 'custom';
 export type GameMode = 'ai' | 'local';
 export type AIDifficulty = 'apprentice' | 'master' | 'grandmaster';
-export type WinType = 'NO_MOVES' | 'EMITWE_EBIRI' | 'CYCLE_DRAW';
+export type WinType = 'NO_MOVES' | 'EMITWE_EBIRI' | 'AKAKYALA' | 'CYCLE_DRAW';
 
 export interface BoardState {
   south: number[]; // 16 pits indexed 0..15 in CCW order
@@ -51,7 +51,12 @@ export interface MoveResult {
   notation: string;
 }
 
-export const END_PITS = new Set([0, 7, 8, 15]);
+/**
+ * In authentic Ugandan Omweso, reverse (clockwise) captures may only originate
+ * from a player's four leftmost pits: outer columns 1 & 2 (indices 0, 1) and
+ * inner columns 1 & 2 (indices 14, 15 in each player's CCW territory array).
+ */
+export const LEFTMOST_PITS = new Set([0, 1, 14, 15]);
 export const COL_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
 
 export function cloneBoard(board: BoardState): BoardState {
@@ -106,7 +111,7 @@ export function createInitialBoard(preset: OpeningPreset): BoardState {
     };
   }
   if (preset === 'ntale') {
-    // Classic Ugandan asymmetric opening (32 seeds per side)
+    // Traditional asymmetric Ugandan opening (32 seeds per side)
     return {
       south: [4, 4, 4, 4, 0, 0, 0, 0, 4, 4, 4, 4, 0, 0, 0, 0],
       north: [4, 4, 4, 4, 0, 0, 0, 0, 4, 4, 4, 4, 0, 0, 0, 0],
@@ -115,7 +120,7 @@ export function createInitialBoard(preset: OpeningPreset): BoardState {
   if (preset === 'custom') {
     return {
       south: new Array(16).fill(0),
-      north: [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+      north: new Array(16).fill(0),
     };
   }
   // 'balanced': 2 seeds in every pit (32 per side)
@@ -123,6 +128,17 @@ export function createInitialBoard(preset: OpeningPreset): BoardState {
     south: new Array(16).fill(2),
     north: new Array(16).fill(2),
   };
+}
+
+export function createRandomAIKyeso(): number[] {
+  const openings: number[][] = [
+    [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+    [4, 4, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0],
+    [4, 4, 4, 4, 0, 0, 0, 0, 4, 4, 4, 4, 0, 0, 0, 0],
+    [0, 0, 4, 4, 4, 4, 0, 0, 0, 0, 4, 4, 4, 4, 0, 0],
+    [3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1],
+  ];
+  return [...openings[Math.floor(Math.random() * openings.length)]];
 }
 
 export function countSeeds(pits: number[]): number {
@@ -140,12 +156,18 @@ function nextPit(pitIndex: number, dir: Direction): number {
 /**
  * Simulates an Omweso move according to authentic Ugandan Omweso rules:
  * - Pick up all seeds from starting pit (>= 2 seeds).
- * - Sow one by one in chosen direction (CCW forward = +1; CW reverse = -1 only from end-pits if it achieves a capture).
+ * - Standard sowing is counter-clockwise (dir = +1).
+ * - Reverse sowing (dir = -1, clockwise) is ONLY permitted from the player's
+ *   four leftmost pits (indices 0, 1, 14, 15) and ONLY if that initial lap
+ *   results in a direct capture. Once reverse-captured seeds are picked up,
+ *   they resume standard counter-clockwise sowing from the pit after lapStartPit.
  * - Multi-lap relay: if last seed lands in an occupied pit (now >= 2):
- *   - If inner row pit and BOTH opposing opponent pits in that column have >= 1 seed -> CAPTURE both opponent pits!
- *     The captured seeds are sown starting from the pit immediately after `lapStartPit` (where that capturing lap began).
- *   - Otherwise, scoop all seeds from landing pit, update `lapStartPit` to landing pit, and continue sowing!
+ *   - If inner row pit (8..15) and BOTH opposing opponent pits in that column
+ *     have >= 1 seed -> CAPTURE both opponent pits!
+ *     The captured seeds are sown starting immediately after `lapStartPit`.
+ *   - Otherwise, scoop all seeds from landing pit, update `lapStartPit`, and continue.
  * - Turn ends when last seed lands in an empty pit (now 1 seed).
+ * - Total seeds (64) are strictly conserved on every valid return path.
  */
 export function simulateMove(
   initialBoard: BoardState,
@@ -172,7 +194,7 @@ export function simulateMove(
     };
   }
 
-  if (direction === -1 && !END_PITS.has(startPit)) {
+  if (direction === -1 && !LEFTMOST_PITS.has(startPit)) {
     return {
       valid: false,
       finalBoard: board,
@@ -191,6 +213,7 @@ export function simulateMove(
   let hand = board[player][startPit];
   board[player][startPit] = 0;
 
+  let currentDir: Direction = direction;
   let laps = 1;
   let capturedTotal = 0;
   const capturedColsSet = new Set<number>();
@@ -205,20 +228,19 @@ export function simulateMove(
       handCount: hand,
       lapStartPit,
       board: cloneBoard(board),
-      message: `Picked up ${hand} seeds from ${formatPitCoord(player, startPit)}`,
+      message: `Picked up ${hand} seeds from ${formatPitCoord(player, startPit)}${
+        direction === -1 ? ' (Reverse)' : ''
+      }`,
     });
   }
 
-  // Guard against theoretical infinite relay cycles (Okunaga)
   const visitedStates = new Set<string>();
-  const MAX_STEPS = 320;
-  let totalDrops = 0;
+  const MAX_LAPS = 220;
 
-  while (hand > 0 && totalDrops < MAX_STEPS) {
-    currentPit = nextPit(currentPit, direction);
+  while (hand > 0) {
+    currentPit = nextPit(currentPit, currentDir);
     board[player][currentPit] += 1;
     hand -= 1;
-    totalDrops += 1;
 
     if (collectSteps) {
       steps.push({
@@ -234,9 +256,23 @@ export function simulateMove(
     }
 
     if (hand === 0) {
-      // Last seed of this lap landed in `currentPit`
+      // Last seed landed in an empty pit -> turn ends
       if (board[player][currentPit] === 1) {
-        // Landed in previously empty pit -> turn ends
+        // Reverse move is ONLY valid if it achieved a direct capture on lap 1
+        if (direction === -1 && capturedTotal === 0) {
+          return {
+            valid: false,
+            finalBoard: cloneBoard(initialBoard),
+            capturedTotal: 0,
+            capturedCols: [],
+            laps: 0,
+            winType: null,
+            winner: null,
+            steps: [],
+            notation: '',
+          };
+        }
+
         if (collectSteps) {
           steps.push({
             type: 'END_TURN',
@@ -252,9 +288,31 @@ export function simulateMove(
       }
 
       // Landed in an occupied pit (now >= 2 seeds)
-      // Check state signature for cycle detection
-      const sig = `${board[player].join(',')}|${board[opp].join(',')}|${currentPit}|${lapStartPit}`;
-      if (visitedStates.has(sig)) {
+      const oppInner = 23 - currentPit;
+      const oppOuter = currentPit - 8;
+      const canCapture =
+        isInnerPit(currentPit) &&
+        board[opp][oppInner] > 0 &&
+        board[opp][oppOuter] > 0;
+
+      // Reverse (clockwise) opening MUST achieve a direct capture on its first lap
+      if (direction === -1 && laps === 1 && !canCapture) {
+        return {
+          valid: false,
+          finalBoard: cloneBoard(initialBoard),
+          capturedTotal: 0,
+          capturedCols: [],
+          laps: 0,
+          winType: null,
+          winner: null,
+          steps: [],
+          notation: '',
+        };
+      }
+
+      // Cycle detection (Okunaga)
+      const sig = `${board[player].join(',')}|${board[opp].join(',')}|${currentPit}|${lapStartPit}|${currentDir}`;
+      if (visitedStates.has(sig) || laps >= MAX_LAPS) {
         return {
           valid: true,
           finalBoard: board,
@@ -269,14 +327,6 @@ export function simulateMove(
       }
       visitedStates.add(sig);
 
-      // Check Capture if landed in player's inner row (8..15)
-      const oppInner = 23 - currentPit;
-      const oppOuter = currentPit - 8;
-      const canCapture =
-        isInnerPit(currentPit) &&
-        board[opp][oppInner] > 0 &&
-        board[opp][oppOuter] > 0;
-
       if (canCapture) {
         const capCount = board[opp][oppInner] + board[opp][oppOuter];
         board[opp][oppInner] = 0;
@@ -285,9 +335,41 @@ export function simulateMove(
         const col = pitToCol(player, currentPit);
         capturedColsSet.add(col);
 
-        // Captured seeds are re-sown starting after the pit where the capturing lap began
+        // Check Emitwe-Ebiri (capturing both end columns A & H in one turn)
+        if (capturedColsSet.has(0) && capturedColsSet.has(7)) {
+          // Conserve captured seeds on the winner's lapStartPit before ending
+          board[player][lapStartPit] += capCount;
+          if (collectSteps) {
+            steps.push({
+              type: 'CAPTURE',
+              actor: player,
+              pitOwner: player,
+              pitIndex: currentPit,
+              handCount: capCount,
+              capturedCount: capCount,
+              capturedCol: col,
+              lapStartPit,
+              board: cloneBoard(board),
+              message: `Emitwe-Ebiri! Captured both heads (+${capCount} seeds from ${COL_LETTERS[col]})`,
+            });
+          }
+          return {
+            valid: true,
+            finalBoard: board,
+            capturedTotal,
+            capturedCols: Array.from(capturedColsSet),
+            laps,
+            winType: 'EMITWE_EBIRI',
+            winner: player,
+            steps,
+            notation: `${formatPitCoord(player, startPit)}${direction === -1 ? '↺' : ''} ×${capturedTotal}!`,
+          };
+        }
+
+        // Captured seeds are re-sown starting after `lapStartPit` in standard CCW direction
         hand = capCount;
         currentPit = lapStartPit;
+        currentDir = 1;
         laps += 1;
 
         if (collectSteps) {
@@ -304,26 +386,12 @@ export function simulateMove(
             message: `Captured ${capCount} seeds from column ${COL_LETTERS[col]} — re-sowing from ${formatPitCoord(player, lapStartPit)}`,
           });
         }
-
-        // Check Emitwe-Ebiri (capturing both end columns A & H in one turn)
-        if (capturedColsSet.has(0) && capturedColsSet.has(7)) {
-          return {
-            valid: true,
-            finalBoard: board,
-            capturedTotal,
-            capturedCols: Array.from(capturedColsSet),
-            laps,
-            winType: 'EMITWE_EBIRI',
-            winner: player,
-            steps,
-            notation: `${formatPitCoord(player, startPit)}${direction === -1 ? '↺' : ''} ×${capturedTotal}!`,
-          };
-        }
       } else {
         // Relay sowing: scoop all seeds from landing pit
         hand = board[player][currentPit];
         board[player][currentPit] = 0;
         lapStartPit = currentPit;
+        currentDir = 1;
         laps += 1;
 
         if (collectSteps) {
@@ -340,21 +408,6 @@ export function simulateMove(
         }
       }
     }
-  }
-
-  // Reverse move is ONLY legal if it achieves at least one capture
-  if (direction === -1 && capturedTotal === 0) {
-    return {
-      valid: false,
-      finalBoard: cloneBoard(initialBoard),
-      capturedTotal: 0,
-      capturedCols: [],
-      laps: 0,
-      winType: null,
-      winner: null,
-      steps: [],
-      notation: '',
-    };
   }
 
   // Check if opponent has any legal moves remaining
@@ -399,7 +452,7 @@ export function getLegalMoves(board: BoardState, player: Player, collectSteps = 
       });
     }
 
-    if (END_PITS.has(pit)) {
+    if (LEFTMOST_PITS.has(pit)) {
       const rev = simulateMove(board, player, pit, -1, collectSteps);
       if (rev.valid && rev.capturedTotal > 0) {
         moves.push({
@@ -446,10 +499,10 @@ function evaluateBoard(board: BoardState, aiPlayer: Player): number {
     const oppIn = 23 - p;
     const oppOut = p - 8;
     if (board[human][oppIn] > 0 && board[human][oppOut] > 0) {
-      score += 1.5; // vulnerable opponent column
+      score += 1.5;
     }
     if (board[aiPlayer][oppIn] > 0 && board[aiPlayer][oppOut] > 0) {
-      score -= 1.5; // our vulnerable column
+      score -= 1.5;
     }
   }
 
@@ -471,7 +524,6 @@ function minimax(
     return evaluateBoard(board, aiPlayer);
   }
 
-  // Order moves with captures first for better alpha-beta pruning
   moves.sort((a, b) => b.preview.capturedTotal - a.preview.capturedTotal);
 
   if (maximizingPlayer) {
@@ -505,12 +557,10 @@ export function chooseAIMove(
   const moves = getLegalMoves(board, aiPlayer, false);
   if (moves.length === 0) return null;
 
-  // Immediate winning move check
   const instantWin = moves.find((m) => m.preview.winner === aiPlayer);
   if (instantWin) return instantWin;
 
   if (difficulty === 'apprentice') {
-    // 45% greedy capture, 55% random legal move
     const captures = moves.filter((m) => m.preview.capturedTotal > 0);
     if (captures.length > 0 && Math.random() < 0.65) {
       captures.sort((a, b) => b.preview.capturedTotal - a.preview.capturedTotal);

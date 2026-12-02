@@ -12,6 +12,7 @@ import {
   cloneBoard,
   countSeeds,
   createInitialBoard,
+  createRandomAIKyeso,
   formatPitCoord,
   getBestHintMove,
   getLegalMoves,
@@ -45,6 +46,7 @@ interface HistoryEntry {
   captured: number;
   boardBefore: BoardState;
   capturesBefore: { south: number; north: number };
+  captureTurnsBefore: { south: number; north: number };
 }
 
 const SPEED_MS: Record<SowingSpeed, number> = {
@@ -70,9 +72,15 @@ export default function App() {
     south: 0,
     north: 0,
   });
+  const [captureTurns, setCaptureTurns] = useState<{ south: number; north: number }>({
+    south: 0,
+    north: 0,
+  });
+  const [akakyalaEnabled, setAkakyalaEnabled] = useState<boolean>(false);
   const [moveLog, setMoveLog] = useState<HistoryEntry[]>([]);
 
   const [isCustomSetup, setIsCustomSetup] = useState<boolean>(false);
+  const [customSetupOwner, setCustomSetupOwner] = useState<Player>('south');
   const [customTapDelta, setCustomTapDelta] = useState<1 | -1>(1);
   const [isAnimating, setIsAnimating] = useState<boolean>(false);
   const [isAIThinking, setIsAIThinking] = useState<boolean>(false);
@@ -90,6 +98,7 @@ export default function App() {
     winner: Player | null;
     winType: WinType;
   } | null>(null);
+  const [gameOverModalDismissed, setGameOverModalDismissed] = useState<boolean>(false);
 
   const timersRef = useRef<number[]>([]);
 
@@ -149,7 +158,19 @@ export default function App() {
     () => board.north.filter((c) => c >= 2).length,
     [board.north]
   );
-  const customRemainingSeeds = Math.max(0, 32 - southTotal);
+  const customRemainingSeeds = Math.max(
+    0,
+    32 - (customSetupOwner === 'south' ? southTotal : northTotal)
+  );
+
+  // Safety check: if active player has zero legal moves (no pit >= 2 seeds), opponent wins
+  useEffect(() => {
+    if (isCustomSetup || isAnimating || gameOver) return;
+    if (legalMoves.length === 0) {
+      setGameOver({ winner: getOpponent(currentTurn), winType: 'NO_MOVES' });
+      omwesoAudio.playVictory();
+    }
+  }, [currentTurn, gameOver, isAnimating, isCustomSetup, legalMoves.length]);
 
   const startNewMatch = useCallback(
     (presetOverride?: OpeningPreset, modeOverride?: GameMode) => {
@@ -159,9 +180,15 @@ export default function App() {
       if (presetOverride) setOpeningPreset(presetOverride);
       if (modeOverride) setGameMode(modeOverride);
 
-      setBoard(createInitialBoard(targetPreset));
+      const initial = createInitialBoard(targetPreset);
+      if (targetPreset === 'custom' && targetMode === 'ai') {
+        initial.north = createRandomAIKyeso();
+      }
+
+      setBoard(initial);
       setCurrentTurn('south');
       setCaptures({ south: 0, north: 0 });
+      setCaptureTurns({ south: 0, north: 0 });
       setMoveLog([]);
       setIsAnimating(false);
       setIsAIThinking(false);
@@ -170,8 +197,9 @@ export default function App() {
       setHintMove(null);
       setPendingReversePit(null);
       setGameOver(null);
+      setGameOverModalDismissed(false);
       setIsCustomSetup(targetPreset === 'custom');
-      void targetMode;
+      setCustomSetupOwner('south');
     },
     [clearAllTimers, gameMode, openingPreset]
   );
@@ -185,6 +213,7 @@ export default function App() {
 
       const boardSnapshot = cloneBoard(board);
       const capturesSnapshot = { ...captures };
+      const captureTurnsSnapshot = { ...captureTurns };
       const result = simulateMove(board, option.player, option.pitIndex, option.direction, true);
       if (!result.valid) return;
 
@@ -198,6 +227,13 @@ export default function App() {
           [option.player]: prev[option.player] + result.capturedTotal,
         }));
 
+        const nextCaptureTurns = {
+          ...captureTurnsSnapshot,
+          [option.player]:
+            captureTurnsSnapshot[option.player] + (result.capturedTotal > 0 ? 1 : 0),
+        };
+        setCaptureTurns(nextCaptureTurns);
+
         setMoveLog((prev) => [
           {
             turnNumber: prev.length + 1,
@@ -207,15 +243,26 @@ export default function App() {
             captured: result.capturedTotal,
             boardBefore: boardSnapshot,
             capturesBefore: capturesSnapshot,
+            captureTurnsBefore: captureTurnsSnapshot,
           },
           ...prev,
         ]);
 
+        const opp = getOpponent(option.player);
+        const akakyalaWin =
+          akakyalaEnabled &&
+          result.capturedTotal > 0 &&
+          nextCaptureTurns[option.player] >= 2 &&
+          nextCaptureTurns[opp] === 0;
+
         if (result.winType) {
           setGameOver({ winner: result.winner, winType: result.winType });
           omwesoAudio.playVictory();
+        } else if (akakyalaWin) {
+          setGameOver({ winner: option.player, winType: 'AKAKYALA' });
+          omwesoAudio.playVictory();
         } else {
-          setCurrentTurn(getOpponent(option.player));
+          setCurrentTurn(opp);
         }
       };
 
@@ -250,7 +297,7 @@ export default function App() {
         timersRef.current.push(tId);
       });
     },
-    [board, captures, clearAllTimers, speed]
+    [akakyalaEnabled, board, captureTurns, captures, clearAllTimers, speed]
   );
 
   // Trigger AI move automatically when it's North's turn in 'ai' mode
@@ -323,9 +370,11 @@ export default function App() {
     const targetEntry = moveLog[stepsBack - 1];
     setBoard(cloneBoard(targetEntry.boardBefore));
     setCaptures({ ...targetEntry.capturesBefore });
+    setCaptureTurns({ ...targetEntry.captureTurnsBefore });
     setCurrentTurn(targetEntry.player);
     setMoveLog((prev) => prev.slice(stepsBack));
     setGameOver(null);
+    setGameOverModalDismissed(false);
     setActiveStep(null);
     setPendingReversePit(null);
     setHintMove(null);
@@ -337,39 +386,61 @@ export default function App() {
     setHintMove(best);
   };
 
-  const handleCustomAdjust = (pitIndex: number, delta: number) => {
-    if (!isCustomSetup) return;
+  const handleCustomAdjust = (owner: Player, pitIndex: number, delta: number) => {
+    if (!isCustomSetup || owner !== customSetupOwner) return;
     setBoard((prev) => {
-      const nextSouth = [...prev.south];
-      const currentVal = nextSouth[pitIndex];
-      const remaining = 32 - countSeeds(nextSouth);
+      const nextSide = [...prev[owner]];
+      const currentVal = nextSide[pitIndex];
+      const remaining = 32 - countSeeds(nextSide);
       if (delta > 0 && remaining > 0) {
-        nextSouth[pitIndex] = currentVal + 1;
+        nextSide[pitIndex] = currentVal + 1;
         omwesoAudio.playSeedDrop();
       } else if (delta < 0 && currentVal > 0) {
-        nextSouth[pitIndex] = currentVal - 1;
+        nextSide[pitIndex] = currentVal - 1;
         omwesoAudio.playPickup();
       }
-      return { ...prev, south: nextSouth };
+      return { ...prev, [owner]: nextSide };
     });
   };
 
   const handleAutoFillCustom = () => {
     setBoard((prev) => {
-      const nextSouth = [...prev.south];
-      let remaining = 32 - countSeeds(nextSouth);
+      const nextSide = [...prev[customSetupOwner]];
+      let remaining = 32 - countSeeds(nextSide);
       let i = 0;
       while (remaining > 0) {
-        nextSouth[i % 16] += 1;
+        nextSide[i % 16] += 1;
         remaining -= 1;
         i += 1;
       }
-      return { ...prev, south: nextSouth };
+      return { ...prev, [customSetupOwner]: nextSide };
     });
   };
 
   const handleClearCustom = () => {
-    setBoard((prev) => ({ ...prev, south: new Array(16).fill(0) }));
+    setBoard((prev) => ({ ...prev, [customSetupOwner]: new Array(16).fill(0) }));
+  };
+
+  const handleConfirmCustomPhase = () => {
+    if (customRemainingSeeds > 0) return;
+    if (gameMode === 'local' && customSetupOwner === 'south') {
+      setCustomSetupOwner('north');
+      return;
+    }
+    setIsCustomSetup(false);
+  };
+
+  const winReasonLabel = (winType: WinType): string => {
+    if (winType === 'EMITWE_EBIRI') {
+      return 'Emitwe-Ebiri — Captured both opponent end columns';
+    }
+    if (winType === 'AKAKYALA') {
+      return 'Akakyala — Two capturing turns before opponent’s first capture';
+    }
+    if (winType === 'NO_MOVES') {
+      return 'Opponent has no legal moves remaining (all pits < 2 seeds)';
+    }
+    return 'Endless relay cycle detected (Okunaga draw)';
   };
 
   const playerLabel = (p: Player) => {
@@ -395,6 +466,66 @@ export default function App() {
     }
   };
 
+  const gameOverOverlay = gameOver && !gameOverModalDismissed && (
+    <div
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="game-over-title"
+    >
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#211813] border border-amber-300/30 p-5 sm:p-6 shadow-2xl text-center">
+        <div className="mx-auto w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center mb-3">
+          <Trophy className="w-6 h-6 text-amber-300" />
+        </div>
+
+        <h2
+          id="game-over-title"
+          className="font-display text-2xl sm:text-3xl font-semibold text-[#F5EDE3] tracking-tight"
+        >
+          Game Over
+        </h2>
+
+        <p className="mt-1.5 text-base font-medium text-amber-200">
+          {gameOver.winner
+            ? `${playerLabel(gameOver.winner)} Wins`
+            : 'Match Drawn'}
+        </p>
+
+        <p className="mt-2 text-xs sm:text-sm text-[#C7B8A5] font-mono tabular-nums">
+          {winReasonLabel(gameOver.winType)}
+        </p>
+
+        <div className="mt-4 py-2.5 px-4 rounded-xl bg-[#16100C] border border-amber-100/10 flex items-center justify-center gap-6 text-xs sm:text-sm font-mono tabular-nums text-[#F5EDE3]">
+          <span>South: {southTotal} seeds</span>
+          <span aria-hidden="true" className="text-amber-200/40">·</span>
+          <span>North: {northTotal} seeds</span>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              omwesoAudio.unlock();
+              startNewMatch();
+            }}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#D98A2B] hover:bg-[#E59A3D] text-[#16110E] text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+          >
+            <RotateCcw className="w-4 h-4" />
+            Start New
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setGameOverModalDismissed(true)}
+            className="px-4 py-2.5 rounded-lg bg-[#32241B] hover:bg-[#3F2E23] text-xs font-medium text-[#C7B8A5] hover:text-[#F5EDE3] whitespace-nowrap transition-colors cursor-pointer"
+          >
+            View Board
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   if (boardOnly) {
     return (
       <LandscapeGuard>
@@ -402,7 +533,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setBoardOnly(false)}
-            className="fixed top-3 right-3 z-50 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#241A14]/90 hover:bg-[#36271E] border border-amber-200/20 text-xs font-medium text-[#F5EDE3] shadow-lg backdrop-blur-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            className="fixed top-3 right-3 z-40 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#241A14]/90 hover:bg-[#36271E] border border-amber-200/20 text-xs font-medium text-[#F5EDE3] shadow-lg backdrop-blur-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
           >
             <X className="w-3.5 h-3.5" />
             Exit Board Only
@@ -420,6 +551,7 @@ export default function App() {
               hintMove={hintMove}
               pendingReversePit={pendingReversePit}
               isCustomSetup={isCustomSetup}
+              customSetupOwner={customSetupOwner}
               customRemainingSeeds={customRemainingSeeds}
               customTapDelta={customTapDelta}
               showFlowGuides={showFlowGuides}
@@ -433,6 +565,7 @@ export default function App() {
             {gameOver && (
               <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-xs sm:text-sm">
                 <span className="font-semibold text-emerald-300">
+                  Game Over ·{' '}
                   {gameOver.winner
                     ? `${playerLabel(gameOver.winner)} wins (${southTotal} – ${northTotal})`
                     : 'Match Drawn'}
@@ -443,11 +576,12 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#D98A2B] hover:bg-[#E59A3D] text-[#16110E] text-xs font-semibold whitespace-nowrap transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Play Again
+                  Start New
                 </button>
               </div>
             )}
           </div>
+          {gameOverOverlay}
         </div>
       </LandscapeGuard>
     );
@@ -621,8 +755,11 @@ export default function App() {
         {isCustomSetup && (
           <div className="mb-5 p-4 rounded-xl bg-[#241A14] border border-amber-400/25 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="text-sm text-[#F5EDE3]">
-              <span className="font-semibold text-amber-300">Custom Opening Setup:</span>{' '}
-              Tap any South pit to {customTapDelta === 1 ? 'add' : 'remove'} a seed.{' '}
+              <span className="font-semibold text-amber-300">
+                Custom Setup ({customSetupOwner === 'south' ? 'South' : 'North'}):
+              </span>{' '}
+              Tap any {customSetupOwner === 'south' ? 'South' : 'North'} pit to{' '}
+              {customTapDelta === 1 ? 'add' : 'remove'} a seed.{' '}
               <span className="font-mono tabular-nums text-amber-200">
                 {customRemainingSeeds} remaining
               </span>
@@ -668,11 +805,16 @@ export default function App() {
               </button>
               <button
                 type="button"
-                disabled={customRemainingSeeds > 0 || southPlayable === 0}
-                onClick={() => setIsCustomSetup(false)}
+                disabled={
+                  customRemainingSeeds > 0 ||
+                  (customSetupOwner === 'south' ? southPlayable === 0 : northPlayable === 0)
+                }
+                onClick={handleConfirmCustomPhase}
                 className="px-4 py-2 rounded-lg bg-[#D98A2B] hover:bg-[#E59A3D] disabled:opacity-40 disabled:cursor-not-allowed text-[#16110E] text-xs font-semibold whitespace-nowrap transition-colors"
               >
-                Begin Match
+                {gameMode === 'local' && customSetupOwner === 'south'
+                  ? 'Confirm South → North'
+                  : 'Begin Match'}
               </button>
             </div>
           </div>
@@ -702,7 +844,9 @@ export default function App() {
                   ? `${playerLabel(gameOver.winner)} wins (${
                       gameOver.winType === 'EMITWE_EBIRI'
                         ? 'Emitwe-Ebiri'
-                        : 'No opponent moves'
+                        : gameOver.winType === 'AKAKYALA'
+                        ? 'Akakyala'
+                        : 'No moves'
                     })`
                   : 'Draw by infinite relay cycle'}
               </span>
@@ -761,6 +905,7 @@ export default function App() {
           hintMove={hintMove}
           pendingReversePit={pendingReversePit}
           isCustomSetup={isCustomSetup}
+          customSetupOwner={customSetupOwner}
           customRemainingSeeds={customRemainingSeeds}
           customTapDelta={customTapDelta}
           showFlowGuides={showFlowGuides}
@@ -834,6 +979,19 @@ export default function App() {
               )}
               {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setAkakyalaEnabled((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors ${
+                akakyalaEnabled
+                  ? 'bg-[#6E3E1E] border-amber-400/30 text-[#F5EDE3]'
+                  : 'bg-[#231914] hover:bg-[#2F221B] border-amber-100/10 text-[#C7B8A5]'
+              }`}
+              title="Tournament knockout: win if you capture twice before your opponent captures once"
+            >
+              Akakyala {akakyalaEnabled ? 'On' : 'Off'}
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
@@ -866,16 +1024,13 @@ export default function App() {
               </div>
               <div>
                 <h2 className="font-display text-xl font-semibold text-[#F5EDE3]">
+                  Game Over —{' '}
                   {gameOver.winner
-                    ? `${playerLabel(gameOver.winner)} Wins the Match`
+                    ? `${playerLabel(gameOver.winner)} Wins`
                     : 'Match Drawn'}
                 </h2>
                 <p className="mt-1 text-sm text-[#C7B8A5] font-mono tabular-nums">
-                  {gameOver.winType === 'EMITWE_EBIRI'
-                    ? 'Emitwe-Ebiri — Captured both opponent end columns in one turn'
-                    : gameOver.winType === 'NO_MOVES'
-                    ? 'Opponent has no pits with 2 or more seeds remaining'
-                    : 'Endless relay cycle detected'}
+                  {winReasonLabel(gameOver.winType)}
                   {' · '}
                   Final count: South {southTotal} — North {northTotal}
                 </p>
@@ -887,10 +1042,11 @@ export default function App() {
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#D98A2B] hover:bg-[#E59A3D] text-[#16110E] text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
-              Play Again
+              Start New
             </button>
           </div>
         )}
+        {gameOverOverlay}
 
         {/* Move History & Telemetry Table */}
         <section id="move-log" className="mt-10">

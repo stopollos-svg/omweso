@@ -41,11 +41,11 @@ const RULE_TABS: RuleTab[] = [
   },
   {
     id: 'reverse',
-    label: '04. Reverse & Emitwe-Ebiri',
-    title: 'Okutebuka reverse captures & cutting both heads',
+    label: '04. Reverse & Victory',
+    title: 'Okutebuka reverse captures & instant knockouts',
     summary:
-      'From any of the four corner end-pits (columns A or H), you may sow clockwise (in reverse) if and only if doing so achieves a capture. Capturing both opposing end columns (A and H) in a single turn achieves Emitwe-Ebiri — an instant ceremonial victory.',
-    keyPoint: 'Look for the orange ↺ indicator on corner pits whenever a surprise reverse capture is open.',
+      'From any of your four leftmost pits (A–B for South, G–H for North), you may sow clockwise if and only if that lap achieves a direct capture; re-entered seeds resume counter-clockwise sowing. A game ends when an opponent has no pits with 2+ seeds, via Emitwe-Ebiri (capturing both end columns A and H in one turn), or via Akakyala in tournament mode.',
+    keyPoint: 'Look for the orange ↺ indicator on your four leftmost pits whenever a direct reverse capture is open.',
     diagramType: 'reverse',
   },
 ];
@@ -131,19 +131,28 @@ function RuleDiagram({ type }: { type: RuleTab['diagramType'] }) {
         {type === 'reverse' && (
           <>
             <div className="col-span-4 text-[11px] font-mono text-stone-400 mb-1">
-              Corner pits (A or H) may reverse clockwise to capture
+              Four leftmost pits (Cols A & B for South) reverse clockwise to capture
             </div>
             <div className="h-10 rounded-lg bg-orange-500/20 border border-orange-400/50 flex items-center justify-center font-mono text-xs text-orange-200">
-              A1 ↺
-            </div>
-            <div className="h-10 rounded-lg bg-[#291B12] border border-amber-200/15 flex items-center justify-center font-mono text-xs text-stone-400">
-              B–G
-            </div>
-            <div className="h-10 rounded-lg bg-[#291B12] border border-amber-200/15 flex items-center justify-center font-mono text-xs text-stone-400">
-              B–G
+              A3 ↺
             </div>
             <div className="h-10 rounded-lg bg-orange-500/20 border border-orange-400/50 flex items-center justify-center font-mono text-xs text-orange-200">
-              H1 ↺
+              B3 ↺
+            </div>
+            <div className="h-10 rounded-lg bg-[#291B12] border border-amber-200/15 flex items-center justify-center font-mono text-xs text-stone-400">
+              C–H
+            </div>
+            <div className="h-10 rounded-lg bg-[#291B12] border border-amber-200/15 flex items-center justify-center font-mono text-xs text-stone-400">
+              CCW
+            </div>
+            <div className="h-10 rounded-lg bg-orange-500/20 border border-orange-400/50 flex items-center justify-center font-mono text-xs text-orange-200">
+              A4 ↺
+            </div>
+            <div className="h-10 rounded-lg bg-orange-500/20 border border-orange-400/50 flex items-center justify-center font-mono text-xs text-orange-200">
+              B4 ↺
+            </div>
+            <div className="col-span-2 flex items-center pl-2 text-[11px] font-mono text-stone-400">
+              Must capture directly
             </div>
           </>
         )}
