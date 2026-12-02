@@ -32,6 +32,7 @@ import {
   Undo2,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 
 type SowingSpeed = 'fast' | 'normal' | 'study' | 'instant';
@@ -61,6 +62,7 @@ export default function App() {
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [showFlowGuides, setShowFlowGuides] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [boardOnly, setBoardOnly] = useState<boolean>(false);
 
   const [board, setBoard] = useState<BoardState>(() => createInitialBoard('balanced'));
   const [currentTurn, setCurrentTurn] = useState<Player>('south');
@@ -111,13 +113,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!pendingReversePit) return;
+    if (!pendingReversePit && !boardOnly) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPendingReversePit(null);
+      if (e.key === 'Escape') {
+        if (pendingReversePit) setPendingReversePit(null);
+        else if (boardOnly) setBoardOnly(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pendingReversePit]);
+  }, [pendingReversePit, boardOnly]);
 
   const legalMoves = useMemo(() => {
     if (gameOver || isCustomSetup) return [];
@@ -390,6 +395,64 @@ export default function App() {
     }
   };
 
+  if (boardOnly) {
+    return (
+      <LandscapeGuard>
+        <div className="omweso-board-only min-h-dvh w-full flex flex-col items-center justify-center p-2 sm:p-4 lg:p-6 relative text-[#F5EDE3]">
+          <button
+            type="button"
+            onClick={() => setBoardOnly(false)}
+            className="fixed top-3 right-3 z-50 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#241A14]/90 hover:bg-[#36271E] border border-amber-200/20 text-xs font-medium text-[#F5EDE3] shadow-lg backdrop-blur-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+          >
+            <X className="w-3.5 h-3.5" />
+            Exit Board Only
+          </button>
+
+          <div className="w-full max-w-7xl mx-auto">
+            <OmwesoBoard
+              board={board}
+              currentTurn={currentTurn}
+              isAnimating={isAnimating}
+              isAIThinking={isAIThinking}
+              activeStep={activeStep}
+              legalMoves={legalMoves}
+              hoveredMove={hoveredMove}
+              hintMove={hintMove}
+              pendingReversePit={pendingReversePit}
+              isCustomSetup={isCustomSetup}
+              customRemainingSeeds={customRemainingSeeds}
+              customTapDelta={customTapDelta}
+              showFlowGuides={showFlowGuides}
+              onPitClick={handlePitClick}
+              onPitHover={handlePitHover}
+              onChooseDirection={executeMove}
+              onCancelDirection={() => setPendingReversePit(null)}
+              onCustomAdjust={handleCustomAdjust}
+            />
+
+            {gameOver && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-xs sm:text-sm">
+                <span className="font-semibold text-emerald-300">
+                  {gameOver.winner
+                    ? `${playerLabel(gameOver.winner)} wins (${southTotal} – ${northTotal})`
+                    : 'Match Drawn'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => startNewMatch()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#D98A2B] hover:bg-[#E59A3D] text-[#16110E] text-xs font-semibold whitespace-nowrap transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Play Again
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </LandscapeGuard>
+    );
+  }
+
   return (
     <LandscapeGuard>
     <div className="min-h-dvh flex flex-col text-[#F5EDE3]">
@@ -539,6 +602,18 @@ export default function App() {
                 </button>
               ))}
             </div>
+
+            {/* Red Board-Only Button */}
+            <button
+              type="button"
+              onClick={() => {
+                omwesoAudio.unlock();
+                setBoardOnly(true);
+              }}
+              className="px-3.5 py-2 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] text-white text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+            >
+              Board Only
+            </button>
           </div>
         </div>
 

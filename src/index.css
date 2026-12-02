@@ -108,6 +108,10 @@
   }
 }
 
+.omweso-board-only .omweso-pit {
+  max-width: clamp(54px, 18.2dvh, 134px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
