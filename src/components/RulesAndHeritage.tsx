@@ -161,7 +161,7 @@ function RuleDiagram({ type }: { type: RuleTab['diagramType'] }) {
   );
 }
 
-export const RulesAndHeritage: React.FC = () => {
+export const RulesAndHeritage: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const [activeTab, setActiveTab] = useState<string>('flow');
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -170,7 +170,11 @@ export const RulesAndHeritage: React.FC = () => {
   return (
     <section
       id="rules-guide"
-      className="mt-14 pt-12 border-t border-amber-100/10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch"
+      className={
+        compact
+          ? 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch'
+          : 'mt-14 pt-12 border-t border-amber-100/10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch'
+      }
     >
       {/* Left: Authentic Reference Board & Video Tutorial */}
       <div id="video-heritage" className="lg:col-span-5 flex flex-col justify-between bg-[#1F1712] border border-amber-100/10 rounded-2xl p-6">
